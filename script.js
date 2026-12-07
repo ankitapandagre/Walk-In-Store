@@ -6,7 +6,6 @@ let books = [];
 let currentUserId = null;
 
 const API_URL = "https://walk-in-store-backend.onrender.com";
-
 // ==========================================
 // HTML ELEMENTS
 // ==========================================
@@ -32,9 +31,73 @@ const signupForm = document.getElementById("signupForm");
 const loginForm = document.getElementById("loginForm");
 const logoutButton = document.getElementById("logoutButton");
 const authMessage = document.getElementById("authMessage");
+const signupMessage = document.getElementById("signupMessage");
 
 const resendConfirmationButton =
     document.getElementById("resendConfirmationButton");
+
+// ==========================================
+// PAGE NAVIGATION
+// ==========================================
+
+const homePage = document.getElementById("homePage");
+const loginPage = document.getElementById("loginPage");
+const signupPage = document.getElementById("signupPage");
+const resetRequestPage = document.getElementById("resetRequestPage");
+const newPasswordPage = document.getElementById("newPasswordPage");
+
+function showPage(page) {
+    const pages = [homePage, loginPage, signupPage, resetRequestPage, newPasswordPage, sellerFormSection];
+    pages.forEach(item => {
+        if (item) item.hidden = item.id !== page;
+    });
+    if (page !== "homePage") {
+        document.getElementById("adminDashboard").hidden = true;
+    }
+    window.scrollTo({ top: 0, behavior: "auto" });
+}
+
+function showHome() {
+    showPage("homePage");
+    renderBooks();
+}
+
+document.getElementById("openLoginButton").addEventListener("click", () => showPage("loginPage"));
+document.getElementById("openSignupButton").addEventListener("click", () => showPage("signupPage"));
+document.getElementById("loginFromSignup").addEventListener("click", () => showPage("loginPage"));
+document.getElementById("signupFromLogin").addEventListener("click", () => showPage("signupPage"));
+document.getElementById("forgotPasswordButton").addEventListener("click", () => showPage("resetRequestPage"));
+document.getElementById("backToLoginFromReset").addEventListener("click", () => showPage("loginPage"));
+document.getElementById("backToLoginFromNewPassword").addEventListener("click", () => showPage("loginPage"));
+
+["homeLogo", "footerHomeLogo", "homeFromLogin", "homeFromSignup", "homeFromReset", "homeFromNewPassword", "homeFromAddBook"].forEach(id => {
+    document.getElementById(id).addEventListener("click", event => {
+        event.preventDefault();
+        showHome();
+    });
+});
+document.getElementById("cancelAddBookButton").addEventListener("click", showHome);
+
+async function checkAdminAccess() {
+    const token = await getAccessToken();
+    if (!token) return false;
+    try {
+        const response = await fetch(`${API_URL}/admin/shopkeepers`, {
+            headers: { Authorization: `Bearer ${token}` }
+        });
+        const isAdmin = response.ok;
+        document.getElementById("adminDashboard").hidden = !isAdmin;
+        if (isAdmin) {
+            await loadAdminApplications();
+            await loadManagedShopkeepers();
+        }
+        return isAdmin;
+    } catch (error) {
+        console.error("Admin check failed:", error);
+        document.getElementById("adminDashboard").hidden = true;
+        return false;
+    }
+}
 
 // Escape user-entered text before inserting it into HTML.
 function escapeHTML(value) {
@@ -583,22 +646,20 @@ clearFiltersButton.addEventListener("click", () => {
 });
 
 // ==========================================
-// SHOPKEEPER FORM VISIBILITY
+// OPEN FULL-PAGE ADD BOOK FORM
 // ==========================================
 
 sellerButton.addEventListener("click", () => {
-
-    sellerFormSection.hidden = !sellerFormSection.hidden;
-
-    if (!sellerFormSection.hidden) {
-        sellerFormSection.scrollIntoView({
-            behavior: "smooth"
-        });
+    if (!currentUserId) {
+        authMessage.textContent = "Please log in before adding a book.";
+        showPage("loginPage");
+        return;
     }
-
+    showPage("sellerFormSection");
 });
 
 // ==========================================
+
 // ADD NEW BOOK
 // ==========================================
 
@@ -698,9 +759,7 @@ sellerForm.addEventListener("submit", async (event) => {
 
         await loadBooks();
 
-        document.getElementById("find-books").scrollIntoView({
-            behavior: "smooth"
-        });
+        showHome();
 
     } catch (error) {
 
@@ -751,7 +810,7 @@ signupForm.addEventListener("submit", async (event) => {
             throw error;
         }
 
-        authMessage.textContent =
+        signupMessage.textContent =
             "Signup successful! Your shop application is pending admin approval. Please check your email for confirmation.";
 
         signupForm.reset();
@@ -759,7 +818,7 @@ signupForm.addEventListener("submit", async (event) => {
     } catch (error) {
 
         console.error("Signup error:", error);
-        authMessage.textContent = error.message;
+        signupMessage.textContent = error.message;
 
     }
 
@@ -770,91 +829,56 @@ signupForm.addEventListener("submit", async (event) => {
 // ==========================================
 
 loginForm.addEventListener("submit", async (event) => {
-
     event.preventDefault();
+    authMessage.textContent = "Logging in...";
 
-    const email =
-        document.getElementById("loginEmail").value;
+    const email = document.getElementById("loginEmail").value.trim();
+    const password = document.getElementById("loginPassword").value;
 
-    const password =
-        document.getElementById("loginPassword").value;
-
-    const { data, error } =
-        await supabaseClient.auth.signInWithPassword({
-
-            email: email,
-            password: password
-
-        });
+    const { data, error } = await supabaseClient.auth.signInWithPassword({
+        email,
+        password
+    });
 
     if (error) {
-
         authMessage.textContent = error.message;
         return;
-
     }
 
     currentUserId = data.user.id;
-
-    // Check whether the logged-in user is an admin
-    const { data: sessionData } =
-        await supabaseClient.auth.getSession();
-
-    const accessToken = sessionData.session.access_token;
-
-    try {
-        const response = await fetch(`${API_URL}/admin/shopkeepers`, {
-            headers: {
-                Authorization: `Bearer ${accessToken}`
-            }
-        });
-
-        if (response.ok) {
-            document.getElementById("adminDashboard").hidden = false;
-            loadAdminApplications();
-            loadManagedShopkeepers();
-        } else {
-            document.getElementById("adminDashboard").hidden = true;
-        }
-
-    } catch (error) {
-        console.error("Admin check failed:", error);
-    }
-
+    logoutButton.hidden = false;
     authMessage.textContent = "Login successful!";
 
-    logoutButton.hidden = false;
-
-    renderBooks();
-
+    await checkAdminAccess();
+    await loadBooks();
+    showHome();
 });
 
 // ==========================================
+
 // SHOPKEEPER LOGOUT
 // ==========================================
 
 logoutButton.addEventListener("click", async () => {
-
     const { error } = await supabaseClient.auth.signOut();
-
     if (error) {
-
         authMessage.textContent = error.message;
         return;
-
     }
-
     authMessage.textContent = "Logged out successfully!";
-
     logoutButton.hidden = true;
-
     currentUserId = null;
-
+    document.getElementById("adminDashboard").hidden = true;
     renderBooks();
+    showHome();
+});
 
+document.getElementById("openAddBookButton").addEventListener("click", () => {
+    sellerButton.click();
 });
 
 // ==========================================
+
 // RESEND CONFIRMATION EMAIL
 // ==========================================
 
@@ -865,7 +889,7 @@ resendConfirmationButton.addEventListener("click", async () => {
 
     if (!email) {
 
-        authMessage.textContent =
+        signupMessage.textContent =
             "Please enter your email address first.";
 
         return;
@@ -881,12 +905,12 @@ resendConfirmationButton.addEventListener("click", async () => {
 
     if (error) {
 
-        authMessage.textContent = error.message;
+        signupMessage.textContent = error.message;
         return;
 
     }
 
-    authMessage.textContent =
+    signupMessage.textContent =
         "Confirmation email sent! Please check your inbox.";
 
 });
@@ -896,38 +920,88 @@ resendConfirmationButton.addEventListener("click", async () => {
 // ==========================================
 
 async function checkLoginSession() {
-
-    const { data, error } =
-        await supabaseClient.auth.getSession();
-
+    const { data, error } = await supabaseClient.auth.getSession();
     if (error) {
-
         console.log(error.message);
         return;
-
     }
 
     if (data.session) {
-
         currentUserId = data.session.user.id;
-
-        authMessage.textContent = "You are logged in!";
-
         logoutButton.hidden = false;
-
+        await checkAdminAccess();
     } else {
-
         currentUserId = null;
-
         logoutButton.hidden = true;
-
+        document.getElementById("adminDashboard").hidden = true;
     }
-
     renderBooks();
-
 }
 
 // ==========================================
+// PASSWORD RECOVERY
+// ==========================================
+
+const resetPasswordRequestForm = document.getElementById("resetPasswordRequestForm");
+const newPasswordForm = document.getElementById("newPasswordForm");
+const passwordRecoveryMessage = document.getElementById("passwordRecoveryMessage");
+const newPasswordMessage = document.getElementById("newPasswordMessage");
+
+resetPasswordRequestForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    passwordRecoveryMessage.textContent = "Sending recovery email...";
+    const email = document.getElementById("resetEmail").value.trim();
+
+    const { error } = await supabaseClient.auth.resetPasswordForEmail(email, {
+        redirectTo: `${window.location.origin}${window.location.pathname}?reset-password=true`
+    });
+
+    if (error) {
+        passwordRecoveryMessage.textContent = error.message;
+        return;
+    }
+
+    passwordRecoveryMessage.textContent =
+        "If an account exists for that email, a password reset link has been sent. Please check your inbox.";
+    resetPasswordRequestForm.reset();
+});
+
+newPasswordForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const password = document.getElementById("newPassword").value;
+    const confirmPassword = document.getElementById("confirmNewPassword").value;
+
+    if (password.length < 6) {
+        newPasswordMessage.textContent = "Password must be at least 6 characters long.";
+        return;
+    }
+    if (password !== confirmPassword) {
+        newPasswordMessage.textContent = "Passwords do not match.";
+        return;
+    }
+
+    const { error } = await supabaseClient.auth.updateUser({ password });
+    if (error) {
+        newPasswordMessage.textContent = error.message;
+        return;
+    }
+
+    newPasswordMessage.textContent = "Password updated successfully. You can now log in with your new password.";
+    newPasswordForm.reset();
+    await supabaseClient.auth.signOut();
+    currentUserId = null;
+    logoutButton.hidden = true;
+    showPage("loginPage");
+});
+
+supabaseClient.auth.onAuthStateChange((event) => {
+    if (event === "PASSWORD_RECOVERY") {
+        showPage("newPasswordPage");
+    }
+});
+
+// ==========================================
+
 // INITIALIZE WEBSITE
 // ==========================================
 
@@ -936,6 +1010,10 @@ async function initializeWebsite() {
     await checkLoginSession();
 
     await loadBooks();
+
+    if (new URLSearchParams(window.location.search).get("reset-password") === "true") {
+        showPage("newPasswordPage");
+    }
 
 }
 
