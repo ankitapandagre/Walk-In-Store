@@ -5,8 +5,7 @@
 let books = [];
 let currentUserId = null;
 
-const API_URL = "https://walk-in-store-backend.onrender.com";
-// ==========================================
+const API_URL = "https://walk-in-store-backend.onrender.com";// ==========================================
 // HTML ELEMENTS
 // ==========================================
 
@@ -243,6 +242,12 @@ function renderBooks() {
                     ${escapeHTML(book.distance || "Distance not set")}
                 </p>
 
+                <p class="contact-phone">
+                    ☎ ${book.contact_phone
+                        ? `<a href="tel:${escapeHTML(book.contact_phone)}">${escapeHTML(book.contact_phone)}</a>`
+                        : "Contact number not available"}
+                </p>
+
                 <div class="card-bottom">
 
                     <span class="price">
@@ -294,10 +299,11 @@ function renderBooks() {
 Author: ${book.author}
 Store: ${book.store}
 Area: ${book.area}
+Contact: ${book.contact_phone || "Not provided"}
 Price: ₹${book.price}
 Stock: ${book.quantity}
 
-Demo listing only — please confirm availability with the store.`
+Please confirm availability with the store before visiting.`
                 );
 
             });
@@ -506,6 +512,11 @@ function renderMyListings() {
 </p>
 
                 <p>📍 ${escapeHTML(book.area)}</p>
+                <p class="contact-phone">
+                    ☎ ${book.contact_phone
+                        ? `<a href="tel:${escapeHTML(book.contact_phone)}">${escapeHTML(book.contact_phone)}</a>`
+                        : "Contact number not available"}
+                </p>
                 <p class="price">₹${escapeHTML(book.price)}</p>
                 <p>Stock: ${escapeHTML(book.quantity)}</p>
                         </div>
@@ -793,6 +804,14 @@ signupForm.addEventListener("submit", async (event) => {
     const shopAddress =
         document.getElementById("signupShopAddress").value.trim();
 
+    const phone =
+        document.getElementById("signupPhone").value.trim();
+
+    if (!/^[6-9][0-9]{9}$/.test(phone)) {
+        signupMessage.textContent = "Please enter a valid 10-digit Indian mobile number.";
+        return;
+    }
+
     try {
 
         const { error } = await supabaseClient.auth.signUp({
@@ -801,7 +820,8 @@ signupForm.addEventListener("submit", async (event) => {
             options: {
                 data: {
                     shop_name: shopName,
-                    shop_address: shopAddress
+                    shop_address: shopAddress,
+                    phone: phone
                 }
             }
         });

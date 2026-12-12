@@ -119,6 +119,7 @@
     <footer>
       <a class="logo" href="#" id="footerHomeLogo">📚 Walk-In Store</a>
       <p>Find the book. Find the store.</p>
+      <p class="contact-us">Contact Us: <a href="mailto:walkinstore8@gmail.com">walkinstore8@gmail.com</a></p>
     </footer>
   </div>
 
@@ -152,6 +153,8 @@
         <input type="text" id="signupShopName" autocomplete="organization" required>
         <label for="signupShopAddress">Shop address</label>
         <input type="text" id="signupShopAddress" autocomplete="street-address" required>
+        <label for="signupPhone">Contact number</label>
+        <input type="tel" id="signupPhone" autocomplete="tel" inputmode="numeric" pattern="[6-9][0-9]{9}" minlength="10" maxlength="10" placeholder="10-digit mobile number" title="Enter a valid 10-digit Indian mobile number" required>
         <label for="signupEmail">Email address</label>
         <input type="email" id="signupEmail" autocomplete="email" required>
         <label for="signupPassword">Password</label>

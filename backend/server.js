@@ -190,11 +190,11 @@ app.get("/", (req, res) => {
     res.send("Welcome to Walk-In Store Backend!");
 });
 
-// GET: Fetch all books
 
-// GET: Fetch all books with shopkeeper verification status
+// GET: Search books safely
+
+
 app.get("/books", async (req, res) => {
-
     const { data, error } = await supabase
         .from("books")
         .select("*")
@@ -207,89 +207,41 @@ app.get("/books", async (req, res) => {
         });
     }
 
-    // Get approved shopkeepers
+    // Get approved shopkeepers and their contact numbers
     const { data: shopkeepers, error: shopkeeperError } =
         await supabase
             .from("shopkeepers")
-            .select("user_id, approved")
+            .select("user_id, approved, phone")
             .eq("approved", true);
 
     if (shopkeeperError) {
         console.error("Shopkeeper fetch error:", shopkeeperError.message);
         return res.status(500).json({
-            message: "Unable to fetch verification details."
+            message: "Unable to fetch verification and contact details."
         });
     }
 
-    // Attach verification status to each book
-    const verifiedUsers = new Set(
-        shopkeepers.map(shop => shop.user_id)
+    // Match each book with its owner's details
+    const shopkeepersByUserId = new Map(
+        shopkeepers.map(shop => [shop.user_id, shop])
     );
 
-    const booksWithVerification = data.map(book => ({
-        ...book,
-        is_verified: book.owner_id
-            ? verifiedUsers.has(book.owner_id)
-            : false
-    }));
+    const booksWithVerification = data.map(book => {
+        const owner = book.owner_id
+            ? shopkeepersByUserId.get(book.owner_id)
+            : null;
+
+        return {
+            ...book,
+            is_verified: Boolean(owner?.approved),
+            contact_phone: owner?.phone || null
+        };
+    });
 
     res.json(booksWithVerification);
 });
 
 
-// GET: Search books safely
-app.get("/books/search", async (req, res) => {
-    try {
-        if (typeof req.query.q !== "string") {
-            return res.status(400).json({
-                message: "Please enter a valid search term."
-            });
-        }
-
-        const search = req.query.q.trim();
-
-        if (!search || search.length > 100) {
-            return res.status(400).json({
-                message: "Search must contain 1 to 100 characters."
-            });
-        }
-
-        // Allow letters, numbers, spaces, apostrophes and hyphens
-        const safeSearch = search
-            .replace(/[^\p{L}\p{N}\s'-]/gu, " ")
-            .trim();
-
-        if (!safeSearch) {
-            return res.status(400).json({
-                message: "Please enter a valid search term."
-            });
-        }
-
-        const { data, error } = await supabase
-            .from("books")
-            .select("*")
-            .or(
-                `title.ilike.%${safeSearch}%,author.ilike.%${safeSearch}%,store.ilike.%${safeSearch}%`
-            );
-
-        if (error) {
-            console.error("Supabase search error:", error.message);
-
-            return res.status(500).json({
-                message: "Unable to search books."
-            });
-        }
-
-        res.json(data);
-
-    } catch (err) {
-        console.error("Search error:", err);
-
-        res.status(500).json({
-            message: "Something went wrong while searching."
-        });
-    }
-});
 
 
 // POST: Add a new book
